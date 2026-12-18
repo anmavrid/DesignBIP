@@ -9,8 +9,9 @@ We present a design studio, developed using the WebGME tool, for the specificati
 
 ## Quick Start
 First, install the following:
-- [NodeJS](https://nodejs.org/en/download/) (v4.x.x recommended)
-- [MongoDB](https://www.mongodb.com/download-center#production)
+- [NodeJS](https://nodejs.org/en/download/) (v24, at least v20.19)
+- [MongoDB](https://www.mongodb.com/download-center#production) (4.4 to 8)
+- Java 8 (a JDK, for `javac`), only to execute models with the JavaBIP engine
 
 To clone the repository, first install (if necessary):
 - [Git](https://git-scm.com/downloads)
@@ -26,7 +27,6 @@ Install packages with npm in the project root (`webgme-bip`):
 ```
 cd /home/$USER/webgme-bip
 npm install
-npm install webgme
 ```
 Start mongodb locally by running the `mongod` executable in your mongodb installation (you may need to create a `data` directory or set `--dbpath`). For example:
 ```

@@ -36,3 +36,6 @@ blob-local-storage/
 
 # SASS map files
 src/**/*.map
+
+# Written by the tests
+test-tmp/
