@@ -162,7 +162,9 @@ define([
                         }
                         causes.push({port: ports});
                     }
-                    option.push({causes: causes});
+                    // An option without causes (a port that fires alone) still needs an empty <causes/>:
+                    // JavaBIP reads <option/> as a null list and stops with a NullPointerException.
+                    option.push({causes: causes.length > 0 ? causes : [{port: []}]});
                 }
             } else {
                 option.push({causes: [{port: []}]});
