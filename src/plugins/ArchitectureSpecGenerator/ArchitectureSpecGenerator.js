@@ -118,6 +118,9 @@ define([
 
         macros = ArchitectureSpecGenerator.prototype.generateRequireAccept.call(self, model.architectureModel.ports);
         xml = {glue: {accepts: {accept: macros.accept}, requires: {require: macros.require}}};
+        if (rawModel.dataWires.length > 0) {
+            xml.glue.data = {wire: rawModel.dataWires};
+        }
 
         return {
             fileContent: (new Converter.JsonToXml()).convertToString(xml),
@@ -341,7 +344,8 @@ define([
             architectureModel = {
                 ports: [],
                 connectors: [],
-                connectorEnds: []
+                connectorEnds: [],
+                dataWires: []
             };
 
         for (path in nodes) {
@@ -389,6 +393,22 @@ define([
                         end.multiplicity = self.core.getAttribute(end, 'multiplicity');
                     }
                     //TODO: add also export ports for hierarchical connector motifs
+                } else if (self.META.DataWire && self.isMetaTypeOf(node, self.META.DataWire)) {
+                    /* A data wire: JavaBIP passes the DataOut's value to the DataIn of the same name in the code */
+                    srcConnectorEnd = nodes[self.core.getPointerPath(node, 'src')];
+                    dstConnectorEnd = nodes[self.core.getPointerPath(node, 'dst')];
+                    if (srcConnectorEnd && dstConnectorEnd) {
+                        architectureModel.dataWires.push({
+                            from: {
+                                '@id': self.core.getAttribute(srcConnectorEnd, 'name'),
+                                '@specType': self.core.getPath(self.core.getParent(srcConnectorEnd))
+                            },
+                            to: {
+                                '@id': self.core.getAttribute(dstConnectorEnd, 'name'),
+                                '@specType': self.core.getPath(self.core.getParent(dstConnectorEnd))
+                            }
+                        });
+                    }
                 }
             }
 
@@ -478,6 +498,14 @@ define([
                     violations.push({
                         node: node,
                         message: 'Connection [' + nodePath + '] with no source encountered. ' +
+                        'Please connect or remove it.'
+                    });
+                }
+            } else if (this.META.DataWire && this.isMetaTypeOf(node, this.META.DataWire)) {
+                if (self.core.getPointerPath(node, 'src') === null || self.core.getPointerPath(node, 'dst') === null) {
+                    violations.push({
+                        node: node,
+                        message: 'DataWire [' + nodePath + '] without a DataOut and a DataIn at its ends. ' +
                         'Please connect or remove it.'
                     });
                 }

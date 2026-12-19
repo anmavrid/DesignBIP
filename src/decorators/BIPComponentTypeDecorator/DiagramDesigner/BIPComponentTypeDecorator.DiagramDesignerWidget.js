@@ -339,7 +339,7 @@ define([
             var enfTransNode = client.getNode(enfTransId);
             if (enfTransNode) {
                 if (GMEConcepts.isPort(enfTransId) &&
-                    self._isOfMetaTypeName(enfTransNode.getMetaTypeId(), ['EnforceableTransition', 'ExportPort'])) {
+                    self._isOfMetaTypeName(enfTransNode.getMetaTypeId(), ['EnforceableTransition', 'ExportPort', 'DataItem'])) {
 
                     //console.log('Found EnforceableTransition:', enfTransNode.getAttribute('name'));
 
