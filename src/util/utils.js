@@ -66,6 +66,11 @@ define(['q'], function (Q) {
                         case 'SpontaneousTransition':
                         case 'InternalTransition':
                             _basicModel2TransitionModel(core, children[i], path2Name, childModel);
+                            if (childModel.type === 'InternalTransition') {
+                                // JavaBIP takes an internal transition by its empty name; DesignBIP names them
+                                // 'internal' (BehaviourSpecViolations.txt), which JavaBIP refuses as an unknown port.
+                                childModel.name = '';
+                            }
                             model.transitions.push(childModel);
                             break;
                         case 'Guard':
