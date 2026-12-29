@@ -83,15 +83,35 @@ public class <%-className%> {
 					<%total=total+componentType[i].cardinalityValue;%>
 				<%}%>
 
+				// Spontaneous events: every half second each component instance with spontaneous ports is told one of
+				// them, chosen at random (a fixed seed, so a run can be repeated); JavaBIP takes it when it can.
+				List<Object[]> spontaneous = new ArrayList<Object[]>();
+				<%total = 0;%>
+				<%for (var i = 0; i < componentType.length; i++) {
+					for (var j = 0; j < componentType[i].cardinalityValue; j++) {
+						if (componentType[i].spontaneous && componentType[i].spontaneous.length > 0) {%>
+							spontaneous.add(new Object[]{actor<%-componentType[i].name%><%-(total+j)%>, new String[]{<%- componentType[i].spontaneous.map(function (name) { return JSON.stringify(name); }).join(', ') %>}});
+						<%}
+					}%>
+					<%total=total+componentType[i].cardinalityValue;%>
+				<%}%>
+				Random spontaneousChoice = new Random(2026);
+
 					loggerJSON.beginFirstCycle(componentIDsToNames, componentIDsToCardinalities, componentIDsToInstanceIDs);
 					engine.start();
           engine.execute();
 
 				  while(noOfTransitions < <%-noOfRequiredTransitions%> && engine.isEngineExecuting()) {
-					try{
-						Thread.sleep(2000);
-					} catch (InterruptedException e) {
-					 e.printStackTrace();
+					for (int tick = 0; tick < 4; tick++) {
+						try{
+							Thread.sleep(500);
+						} catch (InterruptedException e) {
+						 e.printStackTrace();
+						}
+						for (Object[] entry : spontaneous) {
+							String[] ports = (String[]) entry[1];
+							((BIPActor) entry[0]).inform(ports[spontaneousChoice.nextInt(ports.length)]);
+						}
 					}
 
 					noOfTransitions = 0;
