@@ -46,6 +46,8 @@ define(['q'], function (Q) {
         model.transitions = [];
         model.states = [];
         model.guards = [];
+        model.dataOut = [];
+        model.dataIn = [];
 
         core.loadChildren(componenTypeNode)
             .then(function (children) {
@@ -76,6 +78,12 @@ define(['q'], function (Q) {
                         case 'Guard':
                             _basicModel2GuardModel(core, children[i], childModel);
                             model.guards.push(childModel);
+                            break;
+                        case 'DataOut':
+                            model.dataOut.push(childModel);
+                            break;
+                        case 'DataIn':
+                            model.dataIn.push(childModel);
                             break;
                         case 'InitialState':
                             model.initial = childModel.name;

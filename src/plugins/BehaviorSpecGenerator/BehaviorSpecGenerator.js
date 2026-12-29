@@ -201,6 +201,11 @@ define([
                     violations.push(parseResult);
                 }
 
+                BehaviorSpecGenerator.prototype.getDataViolations.call(self, componentModel, fileContent)
+                    .forEach(function (message) {
+                        violations.push({message: message, node: componentTypeNode});
+                    });
+
                 guardExpressionParser = BehaviorSpecGenerator.prototype.getGuardExpression.call(self, componentModel);
                 for (i = 0; i < componentModel.transitions.length; i += 1) {
                     if (componentModel.transitions[i].guard.length > 0) {
@@ -218,6 +223,87 @@ define([
                 return fileContent;
             })
             .nodeify(callback);
+    };
+
+    /**
+     * The data items of a component type must match the @Data annotations of its Java code: a DataOut needs a method
+     * annotated @Data with its name (JavaBIP reads the value from it), a DataIn needs a parameter annotated @Data with
+     * its name (JavaBIP passes the value into it), and a parameter annotated @Data needs a DataIn, or the engine has
+     * no value to pass. Names may be string literals or String constants of the class.
+     */
+    BehaviorSpecGenerator.prototype.getDataViolations = function (componentModel, fileContent) {
+        var messages = [],
+            constants = {},
+            outs = {},
+            ins = {},
+            unresolved = false,
+            seen = {},
+            match, name, before,
+            constantRe = /\bString\s+([A-Za-z_$][\w$]*)\s*=\s*"([^"]*)"/g,
+            dataRe = /@Data\s*\(\s*(?:name\s*=\s*)?(?:"([^"]*)"|([A-Za-z_$][\w$.]*))/g;
+
+        if (componentModel.dataOut.length === 0 && componentModel.dataIn.length === 0 &&
+            fileContent.indexOf('@Data') === -1) {
+            return messages;
+        }
+
+        while ((match = constantRe.exec(fileContent)) !== null) {
+            constants[match[1]] = match[2];
+        }
+        while ((match = dataRe.exec(fileContent)) !== null) {
+            if (match[1] !== undefined) {
+                name = match[1];
+            } else if (constants.hasOwnProperty(match[2].split('.').pop())) {
+                name = constants[match[2].split('.').pop()];
+            } else {
+                unresolved = true;
+                continue;
+            }
+            // A parameter annotation follows the '(' or ',' of a parameter list
+            before = fileContent.slice(0, match.index).replace(/\s+$/, '');
+            if (/[(,]$/.test(before)) {
+                ins[name] = true;
+            } else {
+                outs[name] = true;
+            }
+        }
+
+        componentModel.dataOut.concat(componentModel.dataIn).forEach(function (item) {
+            if (seen.hasOwnProperty(item.name)) {
+                messages.push('Name [' + item.name + '] of data item in component type [' + componentModel.name +
+                    '] is not unique. Please rename. Data items of a component type must have unique names.');
+            }
+            seen[item.name] = true;
+        });
+        if (unresolved) {
+            // A name from elsewhere (another class) cannot be checked here
+            return messages;
+        }
+        componentModel.dataOut.forEach(function (item) {
+            if (!outs.hasOwnProperty(item.name)) {
+                messages.push('DataOut [' + item.name + '] of component type [' + componentModel.name +
+                    '] has no method annotated @Data(name = "' + item.name + '"). ' +
+                    'Please add one to the definitions; it gives the value.');
+            }
+        });
+        componentModel.dataIn.forEach(function (item) {
+            if (!ins.hasOwnProperty(item.name)) {
+                messages.push('DataIn [' + item.name + '] of component type [' + componentModel.name +
+                    '] is not used: no transition or guard has a parameter annotated @Data(name = "' + item.name +
+                    '"). Please use it or remove it.');
+            }
+        });
+        Object.keys(ins).forEach(function (inName) {
+            var known = componentModel.dataIn.some(function (item) {
+                return item.name === inName;
+            });
+            if (!known) {
+                messages.push('A parameter of component type [' + componentModel.name + '] takes data [' + inName +
+                    '], but the component type has no DataIn with that name. Please add the DataIn and wire it.');
+            }
+        });
+
+        return messages;
     };
 
     BehaviorSpecGenerator.prototype.getViolations = function (componentTypes, nodes) {

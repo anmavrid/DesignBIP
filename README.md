@@ -58,6 +58,20 @@ If you would like to create your own, private BIP projects:
 2. create a new project ( 3-minute tutorial for how to [create a project](http://www.youtube.com/watch?v=xR0rmcVFcgY&feature=youtu.be)),
 3. use the BIP seed.
 
+## Data transfer between components
+
+JavaBIP can pass data from one component to another as part of an interaction. In a component type, add a
+`DataOut` for each value the component gives and a `DataIn` for each value it takes, then draw a `DataWire` from a
+`DataOut` to a `DataIn` in the architecture. In the Java code:
+
+- a `DataOut` named `value` needs a method in the definitions annotated `@Data(name = "value")`, which returns the value;
+- a `DataIn` named `value` is a parameter annotated `@Data(name = "value")` of a transition or guard method.
+
+The generators check that the data items and the annotations match, and that every `DataIn` has a wire. The seed's
+*Data Transfer* project is a small example: the Consumer's guard only accepts a value larger than the last one, so the
+engine runs only if the data arrives. `scripts/add-data-wires.js` and `scripts/add-data-example.js` add the language
+elements and the example to a seed.
+
 ## Background material
 * A general paper on [BIP](https://infoscience.epfl.ch/record/170496/files/ieee-software.pdf).
 

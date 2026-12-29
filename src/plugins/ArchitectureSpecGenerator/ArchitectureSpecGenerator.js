@@ -511,6 +511,25 @@ define([
                         'Please connect or remove it.'
                     });
                 }
+            } else if (this.META.DataIn && this.isMetaTypeOf(node, this.META.DataIn) &&
+                !this.isMetaTypeOf(self.core.getParent(self.core.getParent(node)), this.META.ArchitectureStyle) &&
+                !this.isMetaTypeOf(self.core.getParent(self.core.getParent(node)), this.META.ComponentTypesLibrary)) {
+                /* JavaBIP never enables a transition whose data has no source */
+                isConnected = false;
+                for (path in nodes) {
+                    if (this.isMetaTypeOf(nodes[path], this.META.DataWire) &&
+                        self.core.getPointerPath(nodes[path], 'dst') === nodePath) {
+                        isConnected = true;
+                    }
+                }
+                if (!isConnected) {
+                    violations.push({
+                        node: node,
+                        message: 'DataIn [' + self.core.getAttribute(node, 'name') + '] of component type [' +
+                        self.core.getAttribute(self.core.getParent(node), 'name') + '] has no DataWire into it. ' +
+                        'Please wire a DataOut to it or remove it.'
+                    });
+                }
             } else if (this.isMetaTypeOf(node, this.META.Trigger) || this.isMetaTypeOf(node, this.META.Synchron)) {
                 isConnected = false;
                 for (path in nodes) {
