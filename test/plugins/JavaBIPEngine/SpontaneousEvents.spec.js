@@ -1,10 +1,9 @@
 /*jshint node:true, mocha:true*/
 /**
  * Spontaneous transitions in a run: the run program tells the components about their spontaneous ports, so JavaBIP
- * can take them. Switchable Routes has one, Route.end (wait -> done, /f/t/1/u), next to an internal transition with
- * the same states (/f/t/1/U). In the example end is guarded by !finished and the guard finished always holds, so
- * the internal transition is always taken. Here end loses its guard and the internal transition is gone: end is then
- * the only way out of wait, and a run without spontaneous events stops there.
+ * can take them. In Switchable Routes a route switched off waits for the batch it is processing: when there is none
+ * the internal transition (/f/t/1/U, guard finished) takes it from wait to done, otherwise the spontaneous end
+ * (/f/t/1/u, guard !finished) does, when the event comes. Every second start leaves a batch.
  */
 'use strict';
 var testFixture = require('../../globals'),
@@ -76,20 +75,6 @@ describe('Spontaneous events in a run', function () {
             });
     }
 
-    // Switchable Routes with Route.end unguarded and without the internal transition
-    function withoutInternal() {
-        return changed(function (core, root) {
-            return core.loadByPath(root, '/f/t/1/u')
-                .then(function (end) {
-                    core.setAttribute(end, 'guardName', '');
-                    return core.loadByPath(root, '/f/t/1/U');
-                })
-                .then(function (internal) {
-                    core.deleteNode(internal);
-                });
-        }, 'end unguarded, no internal transition');
-    }
-
     function runOn(hash, callback) {
         var manager = new PluginCliManager(null, logger, gmeConfig),
             before = fs.existsSync('projectOutputs') ? fs.readdirSync('projectOutputs') : [];
@@ -106,26 +91,25 @@ describe('Spontaneous events in a run', function () {
         });
     }
 
-    it('fires Route.end in Switchable Routes when it is the only way out of wait', function (done) {
-        withoutInternal().then(function (hash) {
-            runOn(hash, function (err, pluginResult, dir) {
-                try {
-                    var test = fs.readFileSync(path.join(dir, 'SwitchableRoutes.java'), 'utf8'),
-                        output = fs.readFileSync(path.join(dir, 'engineOutput.json'), 'utf8');
-                    expect(err).to.equal(null);
-                    expect(pluginResult.success).to.equal(true);
-                    expect(test).to.include('new String[]{"end"}');
-                    // Each route goes round off -> on -> wait -> done -> off, and leaves wait only by end
-                    expect(output.match(/"id":\s*"\/f\/t\/1\/u"/g).length).to.be.at.least(4);
-                    done();
-                } catch (e) {
-                    done(e);
-                }
-            });
-        }).catch(done);
+    it('takes both ways out of wait in Switchable Routes, the spontaneous end among them', function (done) {
+        runOn(commitHash, function (err, pluginResult, dir) {
+            try {
+                var test = fs.readFileSync(path.join(dir, 'SwitchableRoutes.java'), 'utf8'),
+                    output = fs.readFileSync(path.join(dir, 'engineOutput.json'), 'utf8');
+                expect(err).to.equal(null);
+                expect(pluginResult.success).to.equal(true);
+                expect(test).to.include('new String[]{"end"}');
+                expect(output.match(/"id":\s*"\/f\/t\/1\/u"/g).length).to.be.at.least(2);
+                expect(output.match(/"id":\s*"\/f\/t\/1\/U"/g).length).to.be.at.least(2);
+                done();
+            } catch (e) {
+                done(e);
+            }
+        });
     });
 
-    it('does not fire a spontaneous transition that takes data, and says so', function (done) {
+    it('does not fire a spontaneous transition that takes data, says so, and stops when stuck', function (done) {
+        this.timeout(180000);
         changed(function (core, root) {
             return core.loadByPath(root, '/f/t/1/u').then(function (end) {
                 core.setAttribute(end, 'transitionMethod', core.getAttribute(end, 'transitionMethod')
@@ -141,6 +125,10 @@ describe('Spontaneous events in a run', function () {
                     expect(pluginResult.messages.map(function (m) {
                         return m.message;
                     }).join('\n')).to.include('Spontaneous transition [end] of component type [Route] takes data');
+                    // A route that started for the first time keeps a batch, and only end could finish it
+                    expect(pluginResult.messages.map(function (m) {
+                        return m.message;
+                    }).join('\n')).to.include('The model made no transition for 20 seconds');
                     done();
                 } catch (e) {
                     done(e);

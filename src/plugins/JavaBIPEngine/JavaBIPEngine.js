@@ -149,6 +149,11 @@ define([
                             if (pathArrayForFile.length >= 1) {
                                 self.compileAndSimulate(behaviorFiles, filesToAdd[fileName], fileName, path, fs);
                                 compilationOutput = fs.readFileSync(path + '/engineOutput.json', 'utf8');
+                                // JavaBIP 0.1.0's JSONLogger leaves out the line '"output": [' when the run has one
+                                // cycle only (it finds the first cycle by identity after rewriting the last one)
+                                if (!/"output":\s*\[/.test(compilationOutput)) {
+                                    compilationOutput = compilationOutput.replace('\n\t},\n', '\n\t},\n\t"output": [\n');
+                                }
                                 compilationjson = JSON.parse(compilationOutput);
                                 if(compilationjson.output.length > currentConfig['transitions']) {
                                     compilationjson.output.splice(currentConfig['transitions'], compilationjson.output.length-currentConfig['transitions']);
@@ -249,6 +254,10 @@ define([
             self.logger.error('stderr ' + e.stderr);
             throw e;
         }
+        (String(child).match(/DesignBIP: no transition for .*/) || []).forEach(function (line) {
+            self.createMessage(self.activeNode, line.replace('DesignBIP: ', 'The model made ') +
+                '. It may be stuck: a deadlock, or waiting for an event that the run does not give.', 'warning');
+        });
         self.sendNotification('Simulation successful.');
     };
 

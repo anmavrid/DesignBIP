@@ -96,6 +96,9 @@ public class <%-className%> {
 					<%total=total+componentType[i].cardinalityValue;%>
 				<%}%>
 				Random spontaneousChoice = new Random(2026);
+				// A run that makes no transition for 20 seconds is stuck (a deadlock, or waiting for an event the run does
+				// not give): it stops and says so, instead of waiting for ever
+				int lastCount = 0, stalledChecks = 0;
 
 					loggerJSON.beginFirstCycle(componentIDsToNames, componentIDsToCardinalities, componentIDsToInstanceIDs);
 					engine.start();
@@ -122,6 +125,13 @@ public class <%-className%> {
 						<%}%>
 						<%total=total+componentType[i].cardinalityValue;%>
 					<%}%>
+					stalledChecks = noOfTransitions == lastCount ? stalledChecks + 1 : 0;
+					lastCount = noOfTransitions;
+					if (stalledChecks == 10) {
+						System.out.println("DesignBIP: no transition for 20 seconds, the run stopped after " + noOfTransitions +
+							" of <%-noOfRequiredTransitions%> transitions");
+						break;
+					}
 				}
 
 				engine.stop();
