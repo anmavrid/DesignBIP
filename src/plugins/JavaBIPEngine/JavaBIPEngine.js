@@ -274,6 +274,17 @@ define([
                     architectureModel.componentTypes.push(node);
                     node.name  = self.core.getAttribute(node, 'name');
                     node.path = path;
+                    // Spontaneous transitions: the run tells the components about them (caseStudy.ejs), except those
+                    // whose method takes @Data parameters, whose values the run cannot make up
+                    node.spontaneous = [];
+                    node.spontaneousWithData = [];
+                    for (child of self.core.getChildrenPaths(node)) {
+                        if (nodes[child] && self.isMetaTypeOf(nodes[child], self.META.SpontaneousTransition)) {
+                            (/@(?:[\w$]+\.)*Data\s*\(/.test(self.core.getAttribute(nodes[child], 'transitionMethod') || '') ?
+                                node.spontaneousWithData : node.spontaneous)
+                                .push(self.core.getAttribute(nodes[child], 'name'));
+                        }
+                    }
                     for (child of self.core.getChildrenPaths(node)) {
                         if (self.isMetaTypeOf(nodes[child], self.META.EnforceableTransition)) {
                             architectureModel.ports.push(nodes[child]);
@@ -412,6 +423,12 @@ define([
             componentType: architectureModel.componentTypes,
             noOfRequiredTransitions: currentConfig['transitions']
         };
+        architectureModel.componentTypes.forEach(function (type) {
+            type.spontaneousWithData.forEach(function (name) {
+                self.createMessage(type, 'Spontaneous transition [' + name + '] of component type [' + type.name +
+                    '] takes data: the run does not fire it, as it cannot make up the values.', 'warning');
+            });
+        });
         info.className = info.className.replace(/\s+/g, '');
         self.logger.debug('Engine test name: '+ info.className);
         return info;
