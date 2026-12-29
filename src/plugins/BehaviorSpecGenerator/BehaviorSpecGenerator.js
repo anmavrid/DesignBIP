@@ -229,8 +229,9 @@ define([
      * The data items of a component type must match the @Data annotations of its Java code: a DataOut needs exactly
      * one getter annotated @Data with its name (JavaBIP reads the value from it), normally its own dataMethod, for
      * which the generator writes the annotation; a DataIn needs a parameter annotated @Data with its name (JavaBIP
-     * passes the value into it), and a parameter annotated @Data needs a DataIn, or the engine has no value to pass.
-     * The ports a DataOut lists must be transitions of the component type. Names in the user's code may be string
+     * passes the value into it), and a parameter annotated @Data needs a DataIn, or the engine has no value to pass,
+     * except in the method of a spontaneous transition: its values come with the event (BIPActor.inform), not from a
+     * wire. The ports a DataOut lists must be transitions of the component type. Names in the user's code may be string
      * literals or String constants of the class.
      */
     BehaviorSpecGenerator.prototype.getDataViolations = function (componentModel, fileContent) {
@@ -238,8 +239,10 @@ define([
             constants = {},
             outs = {},
             ins = {},
+            wiredIns = {},
             unresolved = false,
             seen = {},
+            spontaneousSpans = [],
             match, name, before,
             constantRe = /\bString\s+([A-Za-z_$][\w$]*)\s*=\s*"([^"]*)"/g,
             dataRe = /@Data\s*\(\s*(?:name\s*=\s*)?(?:"([^"]*)"|([A-Za-z_$][\w$.]*))/g;
@@ -247,6 +250,20 @@ define([
         if (componentModel.dataOut.length === 0 && componentModel.dataIn.length === 0 &&
             fileContent.indexOf('@Data') === -1) {
             return messages;
+        }
+
+        // Where the methods of spontaneous transitions are in the class (the generator writes them as they are)
+        componentModel.transitions.forEach(function (transition) {
+            var at = transition.type === 'SpontaneousTransition' && transition.transitionMethod ?
+                fileContent.indexOf(transition.transitionMethod) : -1;
+            if (at !== -1) {
+                spontaneousSpans.push([at, at + transition.transitionMethod.length]);
+            }
+        });
+        function inSpontaneous(index) {
+            return spontaneousSpans.some(function (span) {
+                return index >= span[0] && index < span[1];
+            });
         }
 
         while ((match = constantRe.exec(fileContent)) !== null) {
@@ -265,6 +282,9 @@ define([
             before = fileContent.slice(0, match.index).replace(/\s+$/, '');
             if (/[(,]$/.test(before)) {
                 ins[name] = true;
+                if (!inSpontaneous(match.index)) {
+                    wiredIns[name] = true;
+                }
             } else {
                 outs[name] = (outs[name] || 0) + 1;
             }
@@ -313,7 +333,7 @@ define([
                     '"). Please use it or remove it.');
             }
         });
-        Object.keys(ins).forEach(function (inName) {
+        Object.keys(wiredIns).forEach(function (inName) {
             var known = componentModel.dataIn.some(function (item) {
                 return item.name === inName;
             });

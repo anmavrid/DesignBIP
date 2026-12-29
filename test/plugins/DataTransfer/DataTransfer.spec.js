@@ -240,6 +240,31 @@ describe('Data transfer', function () {
         }).catch(done);
     });
 
+    it('accepts a @Data parameter without a DataIn in a spontaneous transition: the event brings it', function (done) {
+        changed(function (core, p) {
+            return core.loadByPath(core.getRoot(p), '/f/t/1/u').then(function (end) {
+                core.setAttribute(end, 'transitionMethod', core.getAttribute(end, 'transitionMethod')
+                    .replace('spontaneousEnd()', 'spontaneousEnd(@Data(name = "reason") String reason)'));
+            });
+        }).then(function (hash) {
+            var manager = new PluginCliManager(null, logger, gmeConfig);
+            manager.executePlugin('BehaviorSpecGenerator', {}, {
+                project: project,
+                commitHash: hash,
+                branchName: 'test',
+                activeNode: '/f/t'
+            }, function (err, pluginResult) {
+                try {
+                    expect(messagesOf(pluginResult)).to.equal('');
+                    expect(pluginResult.success).to.equal(true);
+                    done();
+                } catch (e) {
+                    done(e);
+                }
+            });
+        }).catch(done);
+    });
+
     it('reports a DataIn with no wire into it', function (done) {
         changed(function (core, p) {
             return core.loadChild(p, 'w').then(function (wire) {
