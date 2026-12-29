@@ -2,11 +2,14 @@
 /**
  * Adds data transfer to the BIPv1 language: DataOut and DataIn items on a component type, and DataWire connections
  * from a DataOut to a DataIn. ArchitectureSpecGenerator writes each wire into the glue as JavaBIP's
- * <data><wire><from/><to/></wire></data>; the @Data annotations themselves stay in the user's Java code.
+ * <data><wire><from/><to/></wire></data>. A DataOut carries its getter (dataMethod), its access type and the ports
+ * it is allowed on (accessType, ports), from which the generator writes its @Data annotation; a DataIn is a
+ * parameter annotated @Data in the user's transition or guard methods.
  *
  *   node scripts/add-data-wires.js src/seeds/BIPv1/BIPv1.webgmex
  *
- * Rewrites the seed in place. Running it again changes nothing.
+ * Rewrites the seed in place. On a seed with the data items but without the DataOut attributes, adds those.
+ * Running it again changes nothing.
  */
 'use strict';
 var path = require('path'),
@@ -42,43 +45,62 @@ async function main(seedFile) {
         return Object.keys(metas).map(function (p) { return metas[p]; })
             .filter(function (n) { return core.getAttribute(n, 'name') === name; })[0];
     };
+    // The getter of a DataOut lives in the model, as a guard's method does: the code editor shows a read-only
+    // @Data line made from these attributes and the getter under it, editable.
+    function dataOutAttributes(dataOut) {
+        core.setAttributeMeta(dataOut, 'dataMethod', {type: 'string'});
+        core.setAttribute(dataOut, 'dataMethod', '');
+        core.setAttributeMeta(dataOut, 'accessType', {type: 'string', enum: ['any', 'witness', 'allowed', 'unallowed']});
+        core.setAttribute(dataOut, 'accessType', 'any');
+        core.setAttributeMeta(dataOut, 'ports', {type: 'string'});
+        core.setAttribute(dataOut, 'ports', '');
+    }
     if (byName('DataWire')) {
-        console.log('already has DataWire, nothing to do');
-        return;
-    }
-    sheet = core.getRegistry(root, 'MetaSheets')[0].SetID;
-
-    function metaNode(name, base, position, registry) {
-        var node = core.createNode({parent: byName('Language'), base: base});
-        core.setAttribute(node, 'name', name);
-        core.addMember(root, 'MetaAspectSet', node);
-        core.addMember(root, sheet, node);
-        core.setMemberRegistry(root, sheet, core.getPath(node), 'position', position);
-        Object.keys(registry).forEach(function (key) { core.setRegistry(node, key, registry[key]); });
-        return node;
+        if (core.getValidAttributeNames(byName('DataOut')).indexOf('dataMethod') !== -1) {
+            console.log('already has DataWire and the DataOut attributes, nothing to do');
+            return;
+        }
+        dataOutAttributes(byName('DataOut'));
+    } else {
+        addDataItems();
     }
 
-    var FCO = byName('FCO'),
-        dataItem = metaNode('DataItem', FCO, {x: 1180, y: 140},
-            {isPort: true, isAbstract: true, decorator: 'ModelDecorator', DisplayFormat: '$name'}),
-        dataOut = metaNode('DataOut', dataItem, {x: 1100, y: 260}, {isAbstract: false, color: '#cce5ff'}),
-        dataIn = metaNode('DataIn', dataItem, {x: 1260, y: 260}, {isAbstract: false, color: '#e5ffcc'}),
-        dataWire = metaNode('DataWire', FCO, {x: 1180, y: 380},
-            {DisplayFormat: '', color: '#3366ff', lineStyle: '-.', lineEndArrow: 'block-wide-long'});
+    function addDataItems() {
+        sheet = core.getRegistry(root, 'MetaSheets')[0].SetID;
 
-    core.setPointerMetaTarget(dataWire, 'src', dataOut, -1, 1);
-    core.setPointerMetaLimits(dataWire, 'src', 1, 1);
-    core.setPointerMetaTarget(dataWire, 'dst', dataIn, -1, 1);
-    core.setPointerMetaLimits(dataWire, 'dst', 1, 1);
+        function metaNode(name, base, position, registry) {
+            var node = core.createNode({parent: byName('Language'), base: base});
+            core.setAttribute(node, 'name', name);
+            core.addMember(root, 'MetaAspectSet', node);
+            core.addMember(root, sheet, node);
+            core.setMemberRegistry(root, sheet, core.getPath(node), 'position', position);
+            Object.keys(registry).forEach(function (key) { core.setRegistry(node, key, registry[key]); });
+            return node;
+        }
 
-    core.setChildMeta(byName('ComponentType'), dataItem);
-    ['Project', 'CompoundType', 'ArchitectureStyle'].forEach(function (name) {
-        core.setChildMeta(byName(name), dataWire);
-    });
+        var FCO = byName('FCO'),
+            dataItem = metaNode('DataItem', FCO, {x: 1180, y: 140},
+                {isPort: true, isAbstract: true, decorator: 'ModelDecorator', DisplayFormat: '$name'}),
+            dataOut = metaNode('DataOut', dataItem, {x: 1100, y: 260}, {isAbstract: false, color: '#cce5ff'}),
+            dataIn = metaNode('DataIn', dataItem, {x: 1260, y: 260}, {isAbstract: false, color: '#e5ffcc'}),
+            dataWire = metaNode('DataWire', FCO, {x: 1180, y: 380},
+                {DisplayFormat: '', color: '#3366ff', lineStyle: '-.', lineEndArrow: 'block-wide-long'});
+
+        core.setPointerMetaTarget(dataWire, 'src', dataOut, -1, 1);
+        core.setPointerMetaLimits(dataWire, 'src', 1, 1);
+        core.setPointerMetaTarget(dataWire, 'dst', dataIn, -1, 1);
+        core.setPointerMetaLimits(dataWire, 'dst', 1, 1);
+
+        core.setChildMeta(byName('ComponentType'), dataItem);
+        ['Project', 'CompoundType', 'ArchitectureStyle'].forEach(function (name) {
+            core.setChildMeta(byName(name), dataWire);
+        });
+        dataOutAttributes(dataOut);
+    }
 
     var persisted = core.persist(root),
         result = await project.makeCommit(null, [commitHash], persisted.rootHash, persisted.objects,
-            'DataItem, DataOut, DataIn and DataWire'),
+            'DataItem, DataOut (with dataMethod, accessType, ports), DataIn and DataWire'),
         json = await storageUtils.getProjectJson(project, {commitHash: result.hash}),
         source = new AdmZip(seedFile),
         zip = new AdmZip();
@@ -88,7 +110,7 @@ async function main(seedFile) {
     json.kind = seed.kind;
     zip.addFile('project.json', Buffer.from(JSON.stringify(json)));
     zip.writeZip(seedFile);
-    console.log('added DataItem, DataOut, DataIn, DataWire to ' + seedFile);
+    console.log('data items in ' + seedFile);
 }
 
 main(process.argv[2]).then(function () { process.exit(0); }, function (err) {

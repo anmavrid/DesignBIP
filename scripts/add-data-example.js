@@ -22,15 +22,14 @@ function log(type, src, dst, transition) {
 
 var PRODUCER = {
         name: 'Producer',
-        definitions: 'private int next = 1;\npublic int noOfTransitions = 0;\n\n' +
-            '@Data(name = "value")\npublic Integer value() {\n  return next;\n}\n',
+        definitions: 'private int next = 1;\npublic int noOfTransitions = 0;\n',
         constructors: 'public Producer(String id) {\n  this();\n}\n',
         transition: {
             name: 'produce',
             method: 'public void produce() {\n  noOfTransitions++;\n  next++;\n' +
                 log('Producer', 'ready', 'ready', 'produce') + '}\n'
         },
-        data: ['DataOut', 'value']
+        data: ['DataOut', 'value', 'public Integer value() {\n  return next;\n}\n']
     },
     CONSUMER = {
         name: 'Consumer',
@@ -112,7 +111,9 @@ async function main(seedFile) {
         if (spec.guard) {
             node('Guard', t, 'g', {name: spec.guard.name, guardMethod: spec.guard.method}, {x: 120, y: 320});
         }
-        items[spec.data[0]] = node(spec.data[0], t, 'v', {name: spec.data[1]});
+        // A DataOut carries its getter; the generator writes its @Data line
+        items[spec.data[0]] = node(spec.data[0], t, 'v', spec.data[2] ? {name: spec.data[1], dataMethod: spec.data[2]} :
+            {name: spec.data[1]});
         ports.push(transition);
     });
     ends = ports.map(function (transition, i) {

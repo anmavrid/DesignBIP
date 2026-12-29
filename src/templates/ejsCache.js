@@ -18,6 +18,9 @@ define([
     'text!./cTypeUserDefinitions.ejs',
     'text!./cTypeUserImports.ejs',
     'text!./cTypeComplete.ejs',
+    'text!./cTypeDataOuts.ejs',
+    'text!./cTypeSingleData.ejs',
+    'text!./cTypeSingleDataAnnotation.ejs',
     'text!./guardExpression.ejs'
 ], function (ejs,
              classInitializations,
@@ -35,6 +38,9 @@ define([
              userDefinitions,
              userImports,
              complete,
+             dataOuts,
+             singleData,
+             singleDataAnnotation,
              guardExpression) {
 
     return {
@@ -53,6 +59,9 @@ define([
             userConstructors: userConstructors,
             userDefinitions: userDefinitions,
             userImports: userImports,
+            dataOuts: dataOuts,
+            singleData: singleData,
+            singleDataAnnotation: singleDataAnnotation,
             complete: ejs.render(complete, {
                 classInitializations: classInitializations,
                 classStart: classStart,
@@ -63,7 +72,8 @@ define([
                 transitions: transitions,
                 userConstructors: userConstructors,
                 userDefinitions: userDefinitions,
-                userImports: userImports
+                userImports: userImports,
+                dataOuts: dataOuts
             })
         },
         guardExpression: guardExpression

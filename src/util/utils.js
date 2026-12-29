@@ -22,6 +22,26 @@ define(['q'], function (Q) {
         basicModel.guardMethod = core.getAttribute(node, 'guardMethod');
     }
 
+    // The @Data annotation of a DataOut's getter: its name, its access type unless 'any', the ports it is allowed on
+    function _dataAnnotation(dataOut) {
+        var ports = dataOut.ports.split(',').map(function (port) {
+                return port.trim();
+            }).filter(function (port) {
+                return port.length > 0;
+            }),
+            text = '@Data(name = "' + dataOut.name + '"';
+
+        if (dataOut.accessType !== 'any') {
+            text += ', accessTypePort = DataOut.AccessType.' + dataOut.accessType;
+        }
+        if (ports.length > 0) {
+            text += ', ports = {' + ports.map(function (port) {
+                return '"' + port + '"';
+            }).join(', ') + '}';
+        }
+        return text + ')';
+    }
+
     function getModelOfComponentType(core, componenTypeNode) {
         var deferred = Q.defer(),
             model = {},
@@ -80,6 +100,11 @@ define(['q'], function (Q) {
                             model.guards.push(childModel);
                             break;
                         case 'DataOut':
+                            // Seeds made before these attributes give undefined: the getter is then in the definitions
+                            childModel.dataMethod = core.getAttribute(children[i], 'dataMethod') || '';
+                            childModel.accessType = core.getAttribute(children[i], 'accessType') || 'any';
+                            childModel.ports = core.getAttribute(children[i], 'ports') || '';
+                            childModel.annotation = _dataAnnotation(childModel);
                             model.dataOut.push(childModel);
                             break;
                         case 'DataIn':

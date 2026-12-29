@@ -218,6 +218,22 @@ define([
                     }
                 }
 
+                // Each DataOut: its @Data line, made from the model, and its getter, editable
+                for (i = 0; i < model.dataOut.length; i += 1) {
+                    addSegment('singleDataAnnotation', model.dataOut[i].path, model.dataOut[i], true);
+                    segmentId = addSegment('singleData', model.dataOut[i].path, model.dataOut[i]);
+                    if (model.dataOut[i].dataMethod) {
+                        parseResult = javaParser.checkForSingleFunction(
+                            segmentedDocument.segments[segmentId].value,
+                            null,
+                            'public',
+                            self._getSegmentOffset(segmentedDocument, segmentId));
+                        if (parseResult) {
+                            segmentedDocument.errors.push(parseResult);
+                        }
+                    }
+                }
+
                 addSegment('classEnd', model.path, model, true);
 
                 deferred.resolve(segmentedDocument);
@@ -251,6 +267,9 @@ define([
                     break;
                 case 'singleGuard':
                     this._client.setAttribute(segmentId[1], 'guardMethod', segment);
+                    break;
+                case 'singleData':
+                    this._client.setAttribute(segmentId[1], 'dataMethod', segment);
                     break;
             }
         }

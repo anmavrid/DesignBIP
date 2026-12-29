@@ -226,10 +226,12 @@ define([
     };
 
     /**
-     * The data items of a component type must match the @Data annotations of its Java code: a DataOut needs a method
-     * annotated @Data with its name (JavaBIP reads the value from it), a DataIn needs a parameter annotated @Data with
-     * its name (JavaBIP passes the value into it), and a parameter annotated @Data needs a DataIn, or the engine has
-     * no value to pass. Names may be string literals or String constants of the class.
+     * The data items of a component type must match the @Data annotations of its Java code: a DataOut needs exactly
+     * one getter annotated @Data with its name (JavaBIP reads the value from it), normally its own dataMethod, for
+     * which the generator writes the annotation; a DataIn needs a parameter annotated @Data with its name (JavaBIP
+     * passes the value into it), and a parameter annotated @Data needs a DataIn, or the engine has no value to pass.
+     * The ports a DataOut lists must be transitions of the component type. Names in the user's code may be string
+     * literals or String constants of the class.
      */
     BehaviorSpecGenerator.prototype.getDataViolations = function (componentModel, fileContent) {
         var messages = [],
@@ -264,7 +266,7 @@ define([
             if (/[(,]$/.test(before)) {
                 ins[name] = true;
             } else {
-                outs[name] = true;
+                outs[name] = (outs[name] || 0) + 1;
             }
         }
 
@@ -275,6 +277,19 @@ define([
             }
             seen[item.name] = true;
         });
+        componentModel.dataOut.forEach(function (item) {
+            (item.ports || '').split(',').map(function (port) {
+                return port.trim();
+            }).filter(function (port) {
+                return port.length > 0 && !componentModel.transitions.some(function (transition) {
+                    return transition.name === port;
+                });
+            }).forEach(function (port) {
+                messages.push('DataOut [' + item.name + '] of component type [' + componentModel.name +
+                    '] lists port [' + port + '], which is not a transition of the component type. ' +
+                    'Please correct its ports.');
+            });
+        });
         if (unresolved) {
             // A name from elsewhere (another class) cannot be checked here
             return messages;
@@ -282,8 +297,13 @@ define([
         componentModel.dataOut.forEach(function (item) {
             if (!outs.hasOwnProperty(item.name)) {
                 messages.push('DataOut [' + item.name + '] of component type [' + componentModel.name +
-                    '] has no method annotated @Data(name = "' + item.name + '"). ' +
-                    'Please add one to the definitions; it gives the value.');
+                    '] has no getter. Please write it as the DataOut\'s data method (in the code editor, ' +
+                    'under its @Data line); it returns the value.');
+            } else if (outs[item.name] > 1) {
+                messages.push('DataOut [' + item.name + '] of component type [' + componentModel.name +
+                    '] has more than one getter annotated @Data(name = "' + item.name + '"). ' +
+                    (item.dataMethod ? 'Its data method already has one: please remove the other from the ' +
+                        'definitions.' : 'Please keep one.'));
             }
         });
         componentModel.dataIn.forEach(function (item) {

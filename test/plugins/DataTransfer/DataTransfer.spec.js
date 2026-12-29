@@ -93,23 +93,34 @@ describe('Data transfer', function () {
             .nodeify(done);
     });
 
-    it('runs on the engine: the Consumer takes the values the Producer gives', function (done) {
+    // Runs the engine on a commit and gives the folder of its outputs
+    function runEngine(hash, callback) {
         var before = fs.existsSync('projectOutputs') ? fs.readdirSync('projectOutputs') : [];
-        run('JavaBIPEngine', {transitions: 20, cardinality: 1}, commitHash, function (err, pluginResult) {
+        run('JavaBIPEngine', {transitions: 20, cardinality: 1}, hash, function (err, pluginResult) {
+            var dir = fs.existsSync('projectOutputs') && fs.readdirSync('projectOutputs').filter(function (name) {
+                return before.indexOf(name) === -1 && name.indexOf('DataTransfer') === 0;
+            })[0];
+            callback(err, pluginResult, dir && path.join('projectOutputs', dir));
+        });
+    }
+
+    function consumedIn(dir) {
+        var output = JSON.parse(fs.readFileSync(path.join(dir, 'engineOutput.json'), 'utf8'));
+        return JSON.stringify(output).split('"consume"').length - 1;
+    }
+
+    it('runs on the engine: the Consumer takes the values the Producer gives', function (done) {
+        runEngine(commitHash, function (err, pluginResult, dir) {
             try {
-                var dir, glue, output, consumed;
                 expect(err).to.equal(null);
                 expect(pluginResult.success).to.equal(true);
-                dir = fs.readdirSync('projectOutputs').filter(function (name) {
-                    return before.indexOf(name) === -1 && name.indexOf('DataTransfer') === 0;
-                })[0];
-                glue = fs.readFileSync(path.join('projectOutputs', dir, 'Glue.xml'), 'utf8');
-                expect(glue).to.include('<data><wire><from id="value" specType="/f/dt/p"/>' +
-                    '<to id="value" specType="/f/dt/c"/></wire></data>');
-                output = JSON.parse(fs.readFileSync(path.join('projectOutputs', dir, 'engineOutput.json'), 'utf8'));
-                consumed = JSON.stringify(output).split('"consume"').length - 1;
+                expect(fs.readFileSync(path.join(dir, 'Glue.xml'), 'utf8')).to.include(
+                    '<data><wire><from id="value" specType="/f/dt/p"/><to id="value" specType="/f/dt/c"/></wire></data>');
+                // The getter is the DataOut's data method, with the @Data line the generator writes
+                expect(fs.readFileSync(path.join(dir, 'Producer.java'), 'utf8')).to.include(
+                    '@Data(name = "value")\npublic Integer value() {');
                 // Each step needs a fresh value: without the data the guard never holds and nothing runs
-                expect(consumed).to.be.at.least(10);
+                expect(consumedIn(dir)).to.be.at.least(10);
                 done();
             } catch (e) {
                 done(e);
@@ -117,23 +128,92 @@ describe('Data transfer', function () {
         });
     });
 
-    it('reports a DataOut without its @Data method', function (done) {
+    it('writes the access type and the ports of a DataOut into its @Data line', function (done) {
         changed(function (core, p) {
-            return core.loadChild(p, 'p').then(function (producer) {
-                core.setAttribute(producer, 'definitions', 'private int next = 1;\npublic int noOfTransitions = 0;\n');
+            return core.loadByPath(core.getRoot(p), '/f/dt/p/v').then(function (dataOut) {
+                core.setAttribute(dataOut, 'accessType', 'allowed');
+                core.setAttribute(dataOut, 'ports', 'produce');
             });
         }).then(function (hash) {
-            run('BehaviorSpecGenerator', {}, hash, function (err, pluginResult) {
+            runEngine(hash, function (err, pluginResult, dir) {
                 try {
-                    expect(pluginResult.success).to.equal(false);
-                    expect(messagesOf(pluginResult)).to.include('DataOut [value] of component type [Producer] ' +
-                        'has no method annotated @Data(name = "value")');
+                    expect(err).to.equal(null);
+                    expect(pluginResult.success).to.equal(true);
+                    expect(fs.readFileSync(path.join(dir, 'Producer.java'), 'utf8')).to.include(
+                        '@Data(name = "value", accessTypePort = DataOut.AccessType.allowed, ports = {"produce"})\n' +
+                        'public Integer value() {');
+                    expect(consumedIn(dir)).to.be.at.least(10);
                     done();
                 } catch (e) {
                     done(e);
                 }
             });
         }).catch(done);
+    });
+
+    function generatorSays(change, expectations, done) {
+        changed(change).then(function (hash) {
+            run('BehaviorSpecGenerator', {}, hash, function (err, pluginResult) {
+                try {
+                    var messages = messagesOf(pluginResult);
+                    if (expectations.length === 0) {
+                        expect(messages).to.equal('');
+                        expect(pluginResult.success).to.equal(true);
+                    } else {
+                        expect(pluginResult.success).to.equal(false);
+                        expectations.forEach(function (text) {
+                            expect(messages).to.include(text);
+                        });
+                    }
+                    done();
+                } catch (e) {
+                    done(e);
+                }
+            });
+        }).catch(done);
+    }
+
+    function dataOut(core, p) {
+        return core.loadByPath(core.getRoot(p), '/f/dt/p/v');
+    }
+
+    var GETTER = '@Data(name = "value")\npublic Integer value() {\n  return next;\n}\n',
+        FIELDS = 'private int next = 1;\npublic int noOfTransitions = 0;\n';
+
+    it('reports a DataOut without its getter', function (done) {
+        generatorSays(function (core, p) {
+            return dataOut(core, p).then(function (node) {
+                core.setAttribute(node, 'dataMethod', '');
+            });
+        }, ['DataOut [value] of component type [Producer] has no getter'], done);
+    });
+
+    it('reports a getter written both as the data method and in the definitions', function (done) {
+        generatorSays(function (core, p) {
+            return core.loadChild(p, 'p').then(function (producer) {
+                core.setAttribute(producer, 'definitions', FIELDS + '\n' + GETTER.replace('value()', 'again()'));
+            });
+        }, ['DataOut [value] of component type [Producer] has more than one getter',
+            'Its data method already has one: please remove the other from the definitions.'], done);
+    });
+
+    it('reports a port of a DataOut that is not a transition', function (done) {
+        generatorSays(function (core, p) {
+            return dataOut(core, p).then(function (node) {
+                core.setAttribute(node, 'ports', 'produce, nope');
+            });
+        }, ['DataOut [value] of component type [Producer] lists port [nope]'], done);
+    });
+
+    it('accepts a getter in the definitions when the data method is empty (models made before it)', function (done) {
+        generatorSays(function (core, p) {
+            return dataOut(core, p).then(function (node) {
+                core.setAttribute(node, 'dataMethod', '');
+                return core.loadChild(p, 'p');
+            }).then(function (producer) {
+                core.setAttribute(producer, 'definitions', FIELDS + '\n' + GETTER);
+            });
+        }, [], done);
     });
 
     it('reports a @Data parameter without a DataIn, and a DataIn nobody uses', function (done) {

@@ -64,10 +64,15 @@ JavaBIP can pass data from one component to another as part of an interaction. I
 `DataOut` for each value the component gives and a `DataIn` for each value it takes, then draw a `DataWire` from a
 `DataOut` to a `DataIn` in the architecture. In the Java code:
 
-- a `DataOut` named `value` needs a method in the definitions annotated `@Data(name = "value")`, which returns the value;
+- a `DataOut` carries its getter (attribute `dataMethod`), which returns the value. Its `@Data` line is made from the
+  model: the name, the access type (`accessType`: any, witness, allowed, unallowed) and the ports it is allowed on
+  (`ports`, transition names separated by commas). The code editor shows that line read-only with the getter under
+  it, editable, as it does for transitions and guards;
 - a `DataIn` named `value` is a parameter annotated `@Data(name = "value")` of a transition or guard method.
 
-The generators check that the data items and the annotations match, and that every `DataIn` has a wire. The seed's
+The generators check that the data items and the annotations match, that a `DataOut` has one getter and lists only
+transitions of its component type as ports, and that every `DataIn` has a wire. Models made before `dataMethod` may
+keep the getter, annotated, in the definitions. The seed's
 *Data Transfer* project is a small example: the Consumer's guard only accepts a value larger than the last one, so the
 engine runs only if the data arrives. `scripts/add-data-wires.js` and `scripts/add-data-example.js` add the language
 elements and the example to a seed.
