@@ -1,5 +1,21 @@
 <%
-for(var i = 0;i < transitions.length; i += 1){
-%>@Transition(name = "<%- transitions[i].name %>",source = "<%- transitions[i].src %>",target = "<%- transitions[i].dst %>",guard = "<%- transitions[i].guard %>")
-<%- transitions[i].transitionMethod %>
+// Transitions that carry the same method (the same text, whitespace aside) share one Java method with all their
+// annotations: JavaBIP allows several transitions on one method, and writing the method twice does not compile.
+var groups = [], byMethod = {};
+for (var i = 0; i < transitions.length; i += 1) {
+    var key = String(transitions[i].transitionMethod).replace(/\s+/g, ' ').trim();
+    if (!byMethod.hasOwnProperty(key)) {
+        byMethod[key] = [];
+        groups.push(byMethod[key]);
+    }
+    byMethod[key].push(transitions[i]);
+}
+for (var g = 0; g < groups.length; g += 1) {
+    var group = groups[g];
+    if (group.length === 1) {
+%>@Transition(name = "<%- group[0].name %>",source = "<%- group[0].src %>",target = "<%- group[0].dst %>",guard = "<%- group[0].guard %>")
+<%  } else { %>@Transitions({<% for (var j = 0; j < group.length; j += 1) { %>
+    @Transition(name = "<%- group[j].name %>",source = "<%- group[j].src %>",target = "<%- group[j].dst %>",guard = "<%- group[j].guard %>")<%- j < group.length - 1 ? ',' : '' %><% } %>
+})
+<%  } %><%- group[0].transitionMethod %>
 <% } %>

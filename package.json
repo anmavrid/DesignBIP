@@ -31,21 +31,28 @@
     "behavior-interaction-priority",
     "webgme-domain"
   ],
-  "peerDependencies": {
-    "webgme": "^2.14.0"
-  },
   "devDependencies": {
     "mocha": "^2.2.5",
     "rimraf": "^2.4.0",
     "chai": "^3.0.0",
     "istanbul": "^0.4.5",
     "jscs": "3.0.7",
-    "jshint": "2.9.3",
-    "webgme-bip-editors": ">=0.2.0"
+    "jshint": "2.9.3"
   },
   "dependencies": {
     "bower": "^1.8.0",
-    "webgme-docker-worker-manager": "^0.1.0"
+    "webgme-docker-worker-manager": "^0.1.0",
+    "webgme": "^2.52.0",
+    "webgme-bip-editors": ">=0.2.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "allowScripts": {
+    "webgme": true,
+    "webgme-engine": true,
+    "aws-sdk": false,
+    "core-js": false
+  }
 }

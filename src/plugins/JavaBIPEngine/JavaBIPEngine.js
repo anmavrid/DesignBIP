@@ -283,10 +283,11 @@ define([
                                 cardinality = currentConfig[cardinality];
                             }
                             self.logger.debug('cardinality: ' + cardinality);
-                            nodes[child].cardinality = cardinality;
+                            nodes[child].cardinality = Number(cardinality);
                         }
                     }
-                    node.cardinalityValue = cardinality;
+                    // A fixed cardinality is the attribute's text: the test harness counts with it
+                    node.cardinalityValue = Number(cardinality);
                     self.logger.debug('cardinalityValue ' + node.cardinalityValue);
 
                 } else if (self.isMetaTypeOf(node, self.META.Connector)) {
