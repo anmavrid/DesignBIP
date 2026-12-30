@@ -155,6 +155,9 @@ define([
                                     compilationOutput = compilationOutput.replace('\n\t},\n', '\n\t},\n\t"output": [\n');
                                 }
                                 compilationjson = JSON.parse(compilationOutput);
+                                compilationjson.output = compilationjson.output.filter(function (cycle) {
+                                    return Object.keys(cycle).length > 0;
+                                });
                                 if(compilationjson.output.length > currentConfig['transitions']) {
                                     compilationjson.output.splice(currentConfig['transitions'], compilationjson.output.length-currentConfig['transitions']);
                                }
@@ -439,6 +442,13 @@ define([
             });
         });
         info.className = info.className.replace(/\s+/g, '');
+        // The run is a Java class named after the project: a component type of the same name would clash with it
+        architectureModel.componentTypes.forEach(function (type) {
+            if (type.name === info.className) {
+                throw new Error('The project is named like its component type [' + type.name + ']: the run is a ' +
+                    'Java class named after the project, so the two would clash. Please rename the project.');
+            }
+        });
         self.logger.debug('Engine test name: '+ info.className);
         return info;
     };

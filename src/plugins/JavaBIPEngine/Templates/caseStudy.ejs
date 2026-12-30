@@ -101,6 +101,9 @@ public class <%-className%> {
 				int lastCount = 0, stalledChecks = 0;
 
 					loggerJSON.beginFirstCycle(componentIDsToNames, componentIDsToCardinalities, componentIDsToInstanceIDs);
+					// A spontaneous transition can come before the engine's first cycle: JSONLogger 0.1.0 then has no cycle
+					// to log it in and fails. This cycle takes it; the plugin leaves out a cycle that stays empty.
+					loggerJSON.beginCycle();
 					engine.start();
           engine.execute();
 

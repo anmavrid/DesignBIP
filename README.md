@@ -47,6 +47,22 @@ After the webgme server is up and there are no error messages in the console, op
 Click `Create New…` to create a new project.
 After entering a project name of your choice, import the seed `BIP` to start working on BIP!
 
+## Examples and engine runs
+Each project of the seed `BIP` is an example: Smart Grid, Switchable Routes, Producer Consumer, Modular phone,
+Trackers and Peers, Room Heating and Data Transfer. The project *Project documentation* explains the notation.
+Room Heating shows data transfer between components together with spontaneous events, and documents its components
+in the model; Data Transfer is the smallest example of data transfer.
+
+The plugin JavaBIPEngine generates the Java code and runs the model on the JavaBIP engine (Java 8 needed). During a
+run, every component with spontaneous transitions is told about one of them, chosen at random, every half second; a
+spontaneous transition whose method takes data is not fired, as the run cannot make up its values. A run that makes
+no transition for 20 seconds stops, and the plugin warns that the model may be stuck.
+
+Known limitation of JavaBIP 0.1.0: when a component offers several ports whose guards read data, the engine can choose
+one whose guard does not hold, and the run stops with `Port with ... that requires data is not enabled for the
+received data`. Take the data with one port per state instead and decide on it with internal transitions, as the
+Thermostat of Room Heating does.
+
 ## Alternative - No installation needed
 The design studio can be accessed (read-only) directly [here](https://editor.webgme.org/?project=anastasia%2BBIP&node=%2Ff%2Ft)
 , where you can see the Switchable Routes BIP project.
