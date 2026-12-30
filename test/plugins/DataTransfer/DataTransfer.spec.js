@@ -119,7 +119,9 @@ describe('Data transfer', function () {
                 // The getter is the DataOut's data method, with the @Data line the generator writes
                 expect(fs.readFileSync(path.join(dir, 'Producer.java'), 'utf8')).to.include(
                     '@Data(name = "value")\npublic Integer value() {');
-                // Each step needs a fresh value: without the data the guard never holds and nothing runs
+                // Each step needs a value from the Producer: without the data the guard never holds and nothing runs.
+                // The guard takes an equal value, so a stale read (JavaBIP 0.1.0 can ask before produce has run) does not
+                // stop the run before 10 steps.
                 expect(consumedIn(dir)).to.be.at.least(10);
                 done();
             } catch (e) {

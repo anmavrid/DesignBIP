@@ -1,12 +1,15 @@
 /*eslint-env node*/
 /**
  * Adds the example project Data Transfer (/f/dt) to the BIPv1 seed: a Producer passes a value to a Consumer through
- * a DataWire on every interaction. The Consumer only takes a value larger than the last one it took (guard fresh),
- * so the engine can only make progress if the data really arrives. Needs the data items (scripts/add-data-wires.js).
+ * a DataWire on every interaction. The Consumer never takes a value smaller than the last one it took (guard fresh),
+ * so the engine can only make progress if the data really arrives. The guard accepts an equal value: JavaBIP 0.1.0
+ * can ask it before the Producer's transition has raised the value, and as it does not ask again, a guard that
+ * refused would stop the run. Needs the data items (scripts/add-data-wires.js).
  *
  *   node scripts/add-data-example.js src/seeds/BIPv1/BIPv1.webgmex
  *
- * Rewrites the seed in place. Running it again changes nothing.
+ * Rewrites the seed in place. On a seed that has the example, it brings the guard and the description up to date;
+ * running it again changes nothing.
  */
 'use strict';
 var path = require('path'),
@@ -43,10 +46,14 @@ var PRODUCER = {
         },
         guard: {
             name: 'fresh',
-            method: 'public boolean fresh(@Data(name = "value") Integer v) {\n  return v != null && v > last;\n}\n'
+            method: 'public boolean fresh(@Data(name = "value") Integer v) {\n  return v != null && v >= last;\n}\n'
         },
         data: ['DataIn', 'value']
     };
+
+var DESCRIPTION = 'A Producer passes a value to a Consumer through a DataWire on every interaction. ' +
+    'The Consumer never takes a value smaller than the last one it took, so the engine runs only if the data ' +
+    'arrives.';
 
 async function main(seedFile) {
     webgme.addToRequireJsPaths(gmeConfig);
@@ -81,7 +88,17 @@ async function main(seedFile) {
     };
     projects = await core.loadByPath(root, '/f');
     if ((await core.loadChildren(projects)).some(function (n) { return core.getRelid(n) === 'dt'; })) {
-        console.log('already has Data Transfer, nothing to do');
+        var existing = await core.loadByPath(root, '/f/dt'),
+            guard = await core.loadByPath(root, '/f/dt/c/g');
+        if (core.getAttribute(guard, 'guardMethod') === CONSUMER.guard.method &&
+            core.getAttribute(existing, 'briefDescription') === DESCRIPTION) {
+            console.log('already has Data Transfer, nothing to do');
+            return;
+        }
+        core.setAttribute(guard, 'guardMethod', CONSUMER.guard.method);
+        core.setAttribute(existing, 'briefDescription', DESCRIPTION);
+        await save('Data Transfer: the guard accepts an equal value');
+        console.log('updated the guard and description of Data Transfer in ' + seedFile);
         return;
     }
 
@@ -94,9 +111,7 @@ async function main(seedFile) {
 
     p = node('Project', projects, 'dt', {
         name: 'Data Transfer',
-        briefDescription: 'A Producer passes a value to a Consumer through a DataWire on every interaction. ' +
-            'The Consumer only takes a value larger than the last one it took, so the engine runs only if the ' +
-            'data arrives.'
+        briefDescription: DESCRIPTION
     }, {x: 700, y: 260});
     ports = [];
     items = {};
@@ -130,19 +145,22 @@ async function main(seedFile) {
     core.setPointer(wire, 'src', items.DataOut);
     core.setPointer(wire, 'dst', items.DataIn);
 
-    var persisted = core.persist(root),
-        result = await project.makeCommit(null, [commitHash], persisted.rootHash, persisted.objects,
-            'Data Transfer example'),
-        json = await storageUtils.getProjectJson(project, {commitHash: result.hash}),
-        source = new AdmZip(seedFile),
-        zip = new AdmZip();
-
-    source.getEntries().filter(function (e) { return e.entryName !== 'project.json'; })
-        .forEach(function (e) { zip.addFile(e.entryName, e.getData()); });
-    json.kind = seed.kind;
-    zip.addFile('project.json', Buffer.from(JSON.stringify(json)));
-    zip.writeZip(seedFile);
+    await save('Data Transfer example');
     console.log('added Data Transfer at /f/dt to ' + seedFile);
+
+    async function save(message) {
+        var persisted = core.persist(root),
+            result = await project.makeCommit(null, [commitHash], persisted.rootHash, persisted.objects, message),
+            json = await storageUtils.getProjectJson(project, {commitHash: result.hash}),
+            source = new AdmZip(seedFile),
+            zip = new AdmZip();
+
+        source.getEntries().filter(function (e) { return e.entryName !== 'project.json'; })
+            .forEach(function (e) { zip.addFile(e.entryName, e.getData()); });
+        json.kind = seed.kind;
+        zip.addFile('project.json', Buffer.from(JSON.stringify(json)));
+        zip.writeZip(seedFile);
+    }
 }
 
 main(process.argv[2]).then(function () { process.exit(0); }, function (err) {

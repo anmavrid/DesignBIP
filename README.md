@@ -89,8 +89,9 @@ JavaBIP can pass data from one component to another as part of an interaction. I
 The generators check that the data items and the annotations match, that a `DataOut` has one getter and lists only
 transitions of its component type as ports, and that every `DataIn` has a wire. Models made before `dataMethod` may
 keep the getter, annotated, in the definitions. The seed's
-*Data Transfer* project is a small example: the Consumer's guard only accepts a value larger than the last one, so the
-engine runs only if the data arrives. `scripts/add-data-wires.js` and `scripts/add-data-example.js` add the language
+*Data Transfer* project is a small example: the Consumer's guard never accepts a value smaller than the last one, so
+the engine runs only if the data arrives. It accepts an equal one because JavaBIP 0.1.0 can ask a guard before the
+transition that changes the data has run, and does not ask again: a guard that refused there would stop the run. `scripts/add-data-wires.js` and `scripts/add-data-example.js` add the language
 elements and the example to a seed.
 
 ## Background material
