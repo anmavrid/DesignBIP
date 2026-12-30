@@ -83,15 +83,41 @@ public class <%-className%> {
 					<%total=total+componentType[i].cardinalityValue;%>
 				<%}%>
 
+				// Spontaneous events: every half second each component instance with spontaneous ports is told one of
+				// them, chosen at random (a fixed seed, so a run can be repeated); JavaBIP takes it when it can.
+				List<Object[]> spontaneous = new ArrayList<Object[]>();
+				<%total = 0;%>
+				<%for (var i = 0; i < componentType.length; i++) {
+					for (var j = 0; j < componentType[i].cardinalityValue; j++) {
+						if (componentType[i].spontaneous && componentType[i].spontaneous.length > 0) {%>
+							spontaneous.add(new Object[]{actor<%-componentType[i].name%><%-(total+j)%>, new String[]{<%- componentType[i].spontaneous.map(function (name) { return JSON.stringify(name); }).join(', ') %>}});
+						<%}
+					}%>
+					<%total=total+componentType[i].cardinalityValue;%>
+				<%}%>
+				Random spontaneousChoice = new Random(2026);
+				// A run that makes no transition for 20 seconds is stuck (a deadlock, or waiting for an event the run does
+				// not give): it stops and says so, instead of waiting for ever
+				int lastCount = 0, stalledChecks = 0;
+
 					loggerJSON.beginFirstCycle(componentIDsToNames, componentIDsToCardinalities, componentIDsToInstanceIDs);
+					// A spontaneous transition can come before the engine's first cycle: JSONLogger 0.1.0 then has no cycle
+					// to log it in and fails. This cycle takes it; the plugin leaves out a cycle that stays empty.
+					loggerJSON.beginCycle();
 					engine.start();
           engine.execute();
 
 				  while(noOfTransitions < <%-noOfRequiredTransitions%> && engine.isEngineExecuting()) {
-					try{
-						Thread.sleep(2000);
-					} catch (InterruptedException e) {
-					 e.printStackTrace();
+					for (int tick = 0; tick < 4; tick++) {
+						try{
+							Thread.sleep(500);
+						} catch (InterruptedException e) {
+						 e.printStackTrace();
+						}
+						for (Object[] entry : spontaneous) {
+							String[] ports = (String[]) entry[1];
+							((BIPActor) entry[0]).inform(ports[spontaneousChoice.nextInt(ports.length)]);
+						}
 					}
 
 					noOfTransitions = 0;
@@ -102,6 +128,13 @@ public class <%-className%> {
 						<%}%>
 						<%total=total+componentType[i].cardinalityValue;%>
 					<%}%>
+					stalledChecks = noOfTransitions == lastCount ? stalledChecks + 1 : 0;
+					lastCount = noOfTransitions;
+					if (stalledChecks == 10) {
+						System.out.println("DesignBIP: no transition for 20 seconds, the run stopped after " + noOfTransitions +
+							" of <%-noOfRequiredTransitions%> transitions");
+						break;
+					}
 				}
 
 				engine.stop();

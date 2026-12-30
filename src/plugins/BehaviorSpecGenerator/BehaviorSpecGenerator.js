@@ -201,6 +201,11 @@ define([
                     violations.push(parseResult);
                 }
 
+                BehaviorSpecGenerator.prototype.getDataViolations.call(self, componentModel, fileContent)
+                    .forEach(function (message) {
+                        violations.push({message: message, node: componentTypeNode});
+                    });
+
                 guardExpressionParser = BehaviorSpecGenerator.prototype.getGuardExpression.call(self, componentModel);
                 for (i = 0; i < componentModel.transitions.length; i += 1) {
                     if (componentModel.transitions[i].guard.length > 0) {
@@ -218,6 +223,127 @@ define([
                 return fileContent;
             })
             .nodeify(callback);
+    };
+
+    /**
+     * The data items of a component type must match the @Data annotations of its Java code: a DataOut needs exactly
+     * one getter annotated @Data with its name (JavaBIP reads the value from it), normally its own dataMethod, for
+     * which the generator writes the annotation; a DataIn needs a parameter annotated @Data with its name (JavaBIP
+     * passes the value into it), and a parameter annotated @Data needs a DataIn, or the engine has no value to pass,
+     * except in the method of a spontaneous transition: its values come with the event (BIPActor.inform), not from a
+     * wire. The ports a DataOut lists must be transitions of the component type. Names in the user's code may be string
+     * literals or String constants of the class.
+     */
+    BehaviorSpecGenerator.prototype.getDataViolations = function (componentModel, fileContent) {
+        var messages = [],
+            constants = {},
+            outs = {},
+            ins = {},
+            wiredIns = {},
+            unresolved = false,
+            seen = {},
+            spontaneousSpans = [],
+            match, name, before,
+            constantRe = /\bString\s+([A-Za-z_$][\w$]*)\s*=\s*"([^"]*)"/g,
+            dataRe = /@Data\s*\(\s*(?:name\s*=\s*)?(?:"([^"]*)"|([A-Za-z_$][\w$.]*))/g;
+
+        if (componentModel.dataOut.length === 0 && componentModel.dataIn.length === 0 &&
+            fileContent.indexOf('@Data') === -1) {
+            return messages;
+        }
+
+        // Where the methods of spontaneous transitions are in the class (the generator writes them as they are)
+        componentModel.transitions.forEach(function (transition) {
+            var at = transition.type === 'SpontaneousTransition' && transition.transitionMethod ?
+                fileContent.indexOf(transition.transitionMethod) : -1;
+            if (at !== -1) {
+                spontaneousSpans.push([at, at + transition.transitionMethod.length]);
+            }
+        });
+        function inSpontaneous(index) {
+            return spontaneousSpans.some(function (span) {
+                return index >= span[0] && index < span[1];
+            });
+        }
+
+        while ((match = constantRe.exec(fileContent)) !== null) {
+            constants[match[1]] = match[2];
+        }
+        while ((match = dataRe.exec(fileContent)) !== null) {
+            if (match[1] !== undefined) {
+                name = match[1];
+            } else if (constants.hasOwnProperty(match[2].split('.').pop())) {
+                name = constants[match[2].split('.').pop()];
+            } else {
+                unresolved = true;
+                continue;
+            }
+            // A parameter annotation follows the '(' or ',' of a parameter list
+            before = fileContent.slice(0, match.index).replace(/\s+$/, '');
+            if (/[(,]$/.test(before)) {
+                ins[name] = true;
+                if (!inSpontaneous(match.index)) {
+                    wiredIns[name] = true;
+                }
+            } else {
+                outs[name] = (outs[name] || 0) + 1;
+            }
+        }
+
+        componentModel.dataOut.concat(componentModel.dataIn).forEach(function (item) {
+            if (seen.hasOwnProperty(item.name)) {
+                messages.push('Name [' + item.name + '] of data item in component type [' + componentModel.name +
+                    '] is not unique. Please rename. Data items of a component type must have unique names.');
+            }
+            seen[item.name] = true;
+        });
+        componentModel.dataOut.forEach(function (item) {
+            (item.ports || '').split(',').map(function (port) {
+                return port.trim();
+            }).filter(function (port) {
+                return port.length > 0 && !componentModel.transitions.some(function (transition) {
+                    return transition.name === port;
+                });
+            }).forEach(function (port) {
+                messages.push('DataOut [' + item.name + '] of component type [' + componentModel.name +
+                    '] lists port [' + port + '], which is not a transition of the component type. ' +
+                    'Please correct its ports.');
+            });
+        });
+        if (unresolved) {
+            // A name from elsewhere (another class) cannot be checked here
+            return messages;
+        }
+        componentModel.dataOut.forEach(function (item) {
+            if (!outs.hasOwnProperty(item.name)) {
+                messages.push('DataOut [' + item.name + '] of component type [' + componentModel.name +
+                    '] has no getter. Please write it as the DataOut\'s data method (in the code editor, ' +
+                    'under its @Data line); it returns the value.');
+            } else if (outs[item.name] > 1) {
+                messages.push('DataOut [' + item.name + '] of component type [' + componentModel.name +
+                    '] has more than one getter annotated @Data(name = "' + item.name + '"). ' +
+                    (item.dataMethod ? 'Its data method already has one: please remove the other from the ' +
+                        'definitions.' : 'Please keep one.'));
+            }
+        });
+        componentModel.dataIn.forEach(function (item) {
+            if (!ins.hasOwnProperty(item.name)) {
+                messages.push('DataIn [' + item.name + '] of component type [' + componentModel.name +
+                    '] is not used: no transition or guard has a parameter annotated @Data(name = "' + item.name +
+                    '"). Please use it or remove it.');
+            }
+        });
+        Object.keys(wiredIns).forEach(function (inName) {
+            var known = componentModel.dataIn.some(function (item) {
+                return item.name === inName;
+            });
+            if (!known) {
+                messages.push('A parameter of component type [' + componentModel.name + '] takes data [' + inName +
+                    '], but the component type has no DataIn with that name. Please add the DataIn and wire it.');
+            }
+        });
+
+        return messages;
     };
 
     BehaviorSpecGenerator.prototype.getViolations = function (componentTypes, nodes) {

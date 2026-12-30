@@ -1,0 +1,8 @@
+<%
+for(var i = 0; i < dataOut.length; i += 1){
+    if (dataOut[i].dataMethod) {
+%><%- dataOut[i].annotation %>
+<%- dataOut[i].dataMethod %>
+<%
+    }
+} %>

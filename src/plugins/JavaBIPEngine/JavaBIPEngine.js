@@ -149,7 +149,15 @@ define([
                             if (pathArrayForFile.length >= 1) {
                                 self.compileAndSimulate(behaviorFiles, filesToAdd[fileName], fileName, path, fs);
                                 compilationOutput = fs.readFileSync(path + '/engineOutput.json', 'utf8');
+                                // JavaBIP 0.1.0's JSONLogger leaves out the line '"output": [' when the run has one
+                                // cycle only (it finds the first cycle by identity after rewriting the last one)
+                                if (!/"output":\s*\[/.test(compilationOutput)) {
+                                    compilationOutput = compilationOutput.replace('\n\t},\n', '\n\t},\n\t"output": [\n');
+                                }
                                 compilationjson = JSON.parse(compilationOutput);
+                                compilationjson.output = compilationjson.output.filter(function (cycle) {
+                                    return Object.keys(cycle).length > 0;
+                                });
                                 if(compilationjson.output.length > currentConfig['transitions']) {
                                     compilationjson.output.splice(currentConfig['transitions'], compilationjson.output.length-currentConfig['transitions']);
                                }
@@ -249,6 +257,10 @@ define([
             self.logger.error('stderr ' + e.stderr);
             throw e;
         }
+        (String(child).match(/DesignBIP: no transition for .*/) || []).forEach(function (line) {
+            self.createMessage(self.activeNode, line.replace('DesignBIP: ', 'The model made ') +
+                '. It may be stuck: a deadlock, or waiting for an event that the run does not give.', 'warning');
+        });
         self.sendNotification('Simulation successful.');
     };
 
@@ -274,6 +286,17 @@ define([
                     architectureModel.componentTypes.push(node);
                     node.name  = self.core.getAttribute(node, 'name');
                     node.path = path;
+                    // Spontaneous transitions: the run tells the components about them (caseStudy.ejs), except those
+                    // whose method takes @Data parameters, whose values the run cannot make up
+                    node.spontaneous = [];
+                    node.spontaneousWithData = [];
+                    for (child of self.core.getChildrenPaths(node)) {
+                        if (nodes[child] && self.isMetaTypeOf(nodes[child], self.META.SpontaneousTransition)) {
+                            (/@(?:[\w$]+\.)*Data\s*\(/.test(self.core.getAttribute(nodes[child], 'transitionMethod') || '') ?
+                                node.spontaneousWithData : node.spontaneous)
+                                .push(self.core.getAttribute(nodes[child], 'name'));
+                        }
+                    }
                     for (child of self.core.getChildrenPaths(node)) {
                         if (self.isMetaTypeOf(nodes[child], self.META.EnforceableTransition)) {
                             architectureModel.ports.push(nodes[child]);
@@ -412,7 +435,20 @@ define([
             componentType: architectureModel.componentTypes,
             noOfRequiredTransitions: currentConfig['transitions']
         };
+        architectureModel.componentTypes.forEach(function (type) {
+            type.spontaneousWithData.forEach(function (name) {
+                self.createMessage(type, 'Spontaneous transition [' + name + '] of component type [' + type.name +
+                    '] takes data: the run does not fire it, as it cannot make up the values.', 'warning');
+            });
+        });
         info.className = info.className.replace(/\s+/g, '');
+        // The run is a Java class named after the project: a component type of the same name would clash with it
+        architectureModel.componentTypes.forEach(function (type) {
+            if (type.name === info.className) {
+                throw new Error('The project is named like its component type [' + type.name + ']: the run is a ' +
+                    'Java class named after the project, so the two would clash. Please rename the project.');
+            }
+        });
         self.logger.debug('Engine test name: '+ info.className);
         return info;
     };
